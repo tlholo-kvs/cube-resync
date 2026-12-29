@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/models/cube_color.dart';
 import '../../../core/models/cube_face.dart';
+import '../../../core/models/cube_state.dart';
 import '../domain/cube_scanner_service.dart';
 import '../domain/hsv_color_classifier.dart';
 
@@ -84,6 +85,138 @@ ScannedFaceResult sampleCameraFace({
     hsvSamples: samples,
     confidence: totalConfidence / 9,
   );
+}
+
+CubeState calibrateScannedCube(Map<CubeFace, ScannedFaceResult> scannedFaces) {
+  if (scannedFaces.length != CubeFace.values.length) {
+    throw ArgumentError.value(
+      scannedFaces.length,
+      'scannedFaces',
+      'Exactly six scanned faces are required.',
+    );
+  }
+
+  final centerSamples = <CubeColor, HsvSample>{};
+  for (final face in CubeFace.values) {
+    final result = scannedFaces[face];
+    if (result == null ||
+        result.face != face ||
+        result.hsvSamples.length != 9) {
+      throw ArgumentError.value(
+        scannedFaces,
+        'scannedFaces',
+        'Each face must include nine samples in standard face order.',
+      );
+    }
+    centerSamples[CubeColor.forFace(face)] = result.hsvSamples[4];
+  }
+
+  final stickerIndices = [
+    for (final face in CubeFace.values)
+      for (var index = 0; index < 9; index++)
+        if (index != 4) face.startIndex + index,
+  ];
+  final colorSlots = [
+    for (final color in CubeColor.values)
+      for (var count = 0; count < 8; count++) color,
+  ];
+  final costs = [
+    for (final index in stickerIndices)
+      [
+        for (final color in colorSlots)
+          _colorDistance(
+            scannedFaces[CubeFace.values[index ~/ 9]]!.hsvSamples[index % 9],
+            centerSamples[color]!,
+          ),
+      ],
+  ];
+  final assignments = _minimumCostAssignment(costs);
+
+  final stickers = List<CubeColor>.filled(
+    CubeState.stickerCount,
+    CubeColor.white,
+  );
+  for (final face in CubeFace.values) {
+    stickers[face.centerIndex] = CubeColor.forFace(face);
+  }
+  for (var index = 0; index < stickerIndices.length; index++) {
+    stickers[stickerIndices[index]] = colorSlots[assignments[index]];
+  }
+  return CubeState.fromStickers(stickers);
+}
+
+double _colorDistance(HsvSample sample, HsvSample reference) {
+  final hueDelta = (sample.hue - reference.hue).abs();
+  final circularHueDelta = math.min(hueDelta, 180 - hueDelta) / 90;
+  final saturation = sample.saturation / 255;
+  final referenceSaturation = reference.saturation / 255;
+  final hueWeight = math.min(saturation, referenceSaturation);
+  final saturationDelta = (saturation - referenceSaturation).abs();
+  final valueDelta = (sample.value - reference.value).abs() / 255;
+
+  return circularHueDelta * hueWeight * 0.72 +
+      saturationDelta * 0.18 +
+      valueDelta * 0.10;
+}
+
+List<int> _minimumCostAssignment(List<List<double>> costs) {
+  final size = costs.length;
+  final rowPotentials = List<double>.filled(size + 1, 0);
+  final columnPotentials = List<double>.filled(size + 1, 0);
+  final matchedRows = List<int>.filled(size + 1, 0);
+  final previousColumns = List<int>.filled(size + 1, 0);
+
+  for (var row = 1; row <= size; row++) {
+    matchedRows[0] = row;
+    var currentColumn = 0;
+    final minimumCosts = List<double>.filled(size + 1, double.infinity);
+    final usedColumns = List<bool>.filled(size + 1, false);
+
+    do {
+      usedColumns[currentColumn] = true;
+      final currentRow = matchedRows[currentColumn];
+      var delta = double.infinity;
+      var nextColumn = 0;
+
+      for (var column = 1; column <= size; column++) {
+        if (usedColumns[column]) continue;
+        final reducedCost =
+            costs[currentRow - 1][column - 1] -
+            rowPotentials[currentRow] -
+            columnPotentials[column];
+        if (reducedCost < minimumCosts[column]) {
+          minimumCosts[column] = reducedCost;
+          previousColumns[column] = currentColumn;
+        }
+        if (minimumCosts[column] < delta) {
+          delta = minimumCosts[column];
+          nextColumn = column;
+        }
+      }
+
+      for (var column = 0; column <= size; column++) {
+        if (usedColumns[column]) {
+          rowPotentials[matchedRows[column]] += delta;
+          columnPotentials[column] -= delta;
+        } else {
+          minimumCosts[column] -= delta;
+        }
+      }
+      currentColumn = nextColumn;
+    } while (matchedRows[currentColumn] != 0);
+
+    do {
+      final previousColumn = previousColumns[currentColumn];
+      matchedRows[currentColumn] = matchedRows[previousColumn];
+      currentColumn = previousColumn;
+    } while (currentColumn != 0);
+  }
+
+  final assignments = List<int>.filled(size, -1);
+  for (var column = 1; column <= size; column++) {
+    assignments[matchedRows[column] - 1] = column - 1;
+  }
+  return assignments;
 }
 
 int _orientationDegrees(DeviceOrientation orientation) => switch (orientation) {

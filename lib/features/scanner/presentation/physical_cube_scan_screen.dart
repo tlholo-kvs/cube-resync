@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/cube_color.dart';
 import '../../../core/models/cube_face.dart';
-import '../../../core/models/cube_state.dart';
 import '../data/camera_face_sampler.dart';
 import '../domain/cube_scanner_service.dart';
 
@@ -117,6 +116,17 @@ class _PhysicalCubeScanScreenState extends State<PhysicalCubeScanScreen> {
     return null;
   }
 
+  String _faceAlignmentHint(CubeFace face) => switch (face) {
+    CubeFace.up => 'Show the white face. Keep the green/front edge at the bottom of the grid.',
+    CubeFace.right => 'Show the red face. Keep white/up at the top and green/front on the left.',
+    CubeFace.front => 'Show the green face. Keep white/up at the top and orange/left on the left.',
+    CubeFace.down =>
+      'Show the yellow face. Keep the green/front edge at the top of the grid.',
+    CubeFace.left => 'Show the orange face. Keep white/up at the top and green/front on the right.',
+    CubeFace.back =>
+      'Show the blue face. Keep white/up at the top and red/right on the left.',
+  };
+
   Future<void> _closeCamera() async {
     final controller = _cameraController;
     _cameraController = null;
@@ -133,11 +143,7 @@ class _PhysicalCubeScanScreenState extends State<PhysicalCubeScanScreen> {
     if (_capturedFaces.length != CubeFace.values.length) return;
     await _closeCamera();
     if (!mounted) return;
-    var state = CubeState.solved();
-    for (final result in _capturedFaces.values) {
-      state = state.withFace(result.face, result.colors);
-    }
-    Navigator.of(context).pop(state);
+    Navigator.of(context).pop(calibrateScannedCube(_capturedFaces));
   }
 
   @override
@@ -179,9 +185,7 @@ class _PhysicalCubeScanScreenState extends State<PhysicalCubeScanScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Start with white on top and green facing you. Turn the '
-                'requested face toward the camera, align its 9 stickers inside '
-                'the grid, and keep the cube upright while capturing.',
+                _faceAlignmentHint(_targetFace),
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
