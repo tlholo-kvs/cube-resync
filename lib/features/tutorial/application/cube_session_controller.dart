@@ -68,8 +68,7 @@ class CubeSessionState {
     return step.moves[movesAppliedInStep];
   }
 
-  bool get canStepBackward =>
-      currentStepIndex > 0 || movesAppliedInStep > 0;
+  bool get canStepBackward => currentStepIndex > 0 || movesAppliedInStep > 0;
 
   bool get canStepForward {
     final step = currentStep;
@@ -244,8 +243,7 @@ class CubeSessionController extends Notifier<CubeSessionState> {
 
   /// Jumps directly to the first sub-step of [stage] in Beginner LBL mode.
   void jumpToStage(TutorialStage stage) {
-    final idx =
-        state.solveResult.steps.indexWhere((s) => s.stage == stage);
+    final idx = state.solveResult.steps.indexWhere((s) => s.stage == stage);
     if (idx == -1) return;
     _stopTimer();
     final targetStep = state.solveResult.steps[idx];
@@ -352,12 +350,22 @@ class CubeSessionController extends Notifier<CubeSessionState> {
 
   void _restartPlayTimer() {
     _stopTimer();
-    final intervalMs = (650 / state.playbackSpeed).round().clamp(240, 1500);
-    _playTimer = Timer.periodic(Duration(milliseconds: intervalMs), (_) {
+    _scheduleNextMove();
+  }
+
+  void _scheduleNextMove() {
+    final interval = Duration(
+      milliseconds: (650 / state.playbackSpeed).round().clamp(240, 1500),
+    );
+    _playTimer = Timer(interval, () {
+      _playTimer = null;
       if (!state.canStepForward) {
         pause();
       } else {
         nextStep();
+        if (state.isPlaying) {
+          _scheduleNextMove();
+        }
       }
     });
   }
@@ -373,5 +381,5 @@ class CubeSessionController extends Notifier<CubeSessionState> {
 /// Global Riverpod provider for the active Rubik's Cube solving/tutorial session.
 final cubeSessionProvider =
     NotifierProvider<CubeSessionController, CubeSessionState>(
-  CubeSessionController.new,
-);
+      CubeSessionController.new,
+    );

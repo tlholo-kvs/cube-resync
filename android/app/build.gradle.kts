@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.cuberesync.rubiks_cube_solver"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     // Pinned to match thermion_flutter 0.8.0 native Filament C++ toolchain.
     ndkVersion = "28.2.13676358"
 

@@ -5,9 +5,7 @@ import '../../../core/models/cube_color.dart';
 import '../../../core/models/cube_state.dart';
 import '../../cube_3d/presentation/cube_2d_net_widget.dart';
 import '../../solver/application/solver_providers.dart';
-import '../data/mock_cube_scanner_service.dart';
-import '../data/opencv_scanner_service.dart';
-import '../domain/cube_scanner_service.dart';
+import 'physical_cube_scan_screen.dart';
 
 /// Modal bottom sheet enabling the app's signature "Rescan Anytime" workflow.
 ///
@@ -17,10 +15,7 @@ import '../domain/cube_scanner_service.dart';
 /// - Triggering the mock/simulated scanner (standing in for Android OpenCV)
 /// - Live validation against both sticker counts and `cuber` solvability
 class RescanSheet extends ConsumerStatefulWidget {
-  const RescanSheet({
-    super.key,
-    required this.currentState,
-  });
+  const RescanSheet({super.key, required this.currentState});
 
   final CubeState currentState;
 
@@ -44,23 +39,12 @@ class RescanSheet extends ConsumerStatefulWidget {
 class _RescanSheetState extends ConsumerState<RescanSheet> {
   late CubeState _draft;
   CubeColor _selectedColor = CubeColor.white;
-  late final CubeScannerService _scanner;
   String? _statusMessage;
 
   @override
   void initState() {
     super.initState();
     _draft = widget.currentState;
-    final openCv = OpenCvScannerService();
-    _scanner = openCv.supportsLiveCamera
-        ? openCv
-        : MockCubeScannerService(referenceState: _draft);
-  }
-
-  @override
-  void dispose() {
-    _scanner.dispose();
-    super.dispose();
   }
 
   void _onStickerTap(int index) {
@@ -79,13 +63,17 @@ class _RescanSheetState extends ConsumerState<RescanSheet> {
     });
   }
 
-  void _simulateFreshScan() {
-    final scrambled = CubeState.generateScramble(moveCount: 12).state;
-    setState(() {
-      _draft = scrambled;
-      _statusMessage =
-          'Simulated OpenCV scan complete. Tap any sticker below to fine-tune.';
-    });
+  Future<void> _scanPhysicalCube() async {
+    final scanned = await Navigator.of(context).push<CubeState>(
+      MaterialPageRoute(builder: (_) => const PhysicalCubeScanScreen()),
+    );
+    if (scanned != null && mounted) {
+      setState(() {
+        _draft = scanned;
+        _statusMessage =
+            'Scan captured. Review the colors below and correct any mistakes.';
+      });
+    }
   }
 
   @override
@@ -117,15 +105,13 @@ class _RescanSheetState extends ConsumerState<RescanSheet> {
                     children: [
                       Text(
                         'Rescan Cube & Re-Sync',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        'Backend: ${_scanner.backendName}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        'Guided camera scan with manual correction',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -134,11 +120,10 @@ class _RescanSheetState extends ConsumerState<RescanSheet> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Made a wrong turn? Pick a color below and tap any sticker on '
-              'your cube to match what you see, or trigger a fresh scan.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              'Scan all six faces with your camera, then review the detected '
+              'colors here. You can also edit stickers manually.',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             // Live interactive 2D net for sticker editing
@@ -194,14 +179,14 @@ class _RescanSheetState extends ConsumerState<RescanSheet> {
                     child: Text(
                       isValid
                           ? (_statusMessage ??
-                              'Valid solvable cube! Ready to recalculate.')
+                                'Valid solvable cube! Ready to recalculate.')
                           : error,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: isValid
-                                ? const Color(0xFF166534)
-                                : scheme.onErrorContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        color: isValid
+                            ? const Color(0xFF166534)
+                            : scheme.onErrorContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -212,13 +197,9 @@ class _RescanSheetState extends ConsumerState<RescanSheet> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _simulateFreshScan,
+                    onPressed: _scanPhysicalCube,
                     icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                    label: Text(
-                      _scanner.supportsLiveCamera
-                          ? 'Scan Face'
-                          : 'Simulate Scan',
-                    ),
+                    label: const Text('Scan with camera'),
                   ),
                 ),
                 const SizedBox(width: 10),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/models/cube_move.dart';
 import '../../../core/models/cube_state.dart';
@@ -43,6 +44,8 @@ class CubeViewportWidget extends StatelessWidget {
             ThermionCubeRenderer(
               moveAnimation: moveAnimation,
               playbackSpeed: playbackSpeed,
+              preferSoftwareFallback:
+                  defaultTargetPlatform == TargetPlatform.android,
             ));
 
     return Card(
