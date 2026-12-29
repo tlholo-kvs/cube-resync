@@ -75,6 +75,9 @@ ScannedFaceResult sampleCameraFace({
     }
   }
 
+  // Fixed centers identify each face on a standard-color cube.
+  colors[4] = CubeColor.forFace(face);
+
   return ScannedFaceResult(
     face: face,
     colors: colors,

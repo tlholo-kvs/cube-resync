@@ -40,24 +40,25 @@ class _PhysicalCubeScanScreenState extends State<PhysicalCubeScanScreen> {
       _hasFrame = false;
     });
 
+    CameraController? pendingController;
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty) {
+      final backCameras = cameras
+          .where((camera) => camera.lensDirection == CameraLensDirection.back)
+          .toList();
+      if (backCameras.isEmpty) {
         throw CameraException(
-          'NoCameraAvailable',
-          'No camera was found on this device.',
+          'NoBackCameraAvailable',
+          'A rear-facing camera is required to scan the cube.',
         );
       }
-      final camera = cameras.firstWhere(
-        (candidate) => candidate.lensDirection == CameraLensDirection.back,
-        orElse: () => cameras.first,
-      );
       final controller = CameraController(
-        camera,
+        backCameras.first,
         ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
+      pendingController = controller;
       await controller.initialize();
       await controller.startImageStream((image) {
         _latestImage = image;
@@ -73,7 +74,12 @@ class _PhysicalCubeScanScreenState extends State<PhysicalCubeScanScreen> {
         _cameraController = controller;
         _isOpeningCamera = false;
       });
+      pendingController = null;
     } on CameraException catch (error) {
+      final controller = pendingController;
+      if (controller != null) {
+        await controller.dispose();
+      }
       if (!mounted) return;
       setState(() {
         _cameraError = error.description ?? error.code;
@@ -173,10 +179,9 @@ class _PhysicalCubeScanScreenState extends State<PhysicalCubeScanScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Keep white on top and green facing you. Turn the requested '
-                'face toward the camera, align all 9 stickers inside the grid, '
-                'and hold still. Scan each face without rotating the cube in '
-                'the frame.',
+                'Start with white on top and green facing you. Turn the '
+                'requested face toward the camera, align its 9 stickers inside '
+                'the grid, and keep the cube upright while capturing.',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
